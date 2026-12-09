@@ -1,4 +1,3 @@
-from itertools import count
 from math import ceil, sqrt
 from typing import Final, NamedTuple, final
 
