@@ -1,5 +1,7 @@
 from typing import Final, NamedTuple, final, override
 
+from rich import print
+
 from aoc._util import read_input
 
 _SAMPLE: Final = """
@@ -36,7 +38,13 @@ class MidInst(NamedTuple):
     stop: str
 
 
-type Inst = Point | RelInst | MidInst
+@final
+class ProjectInst(NamedTuple):
+    start: str
+    mid: str
+
+
+type Inst = Point | RelInst | MidInst | ProjectInst
 
 
 def parse_point(text: str) -> Point:
@@ -58,6 +66,21 @@ def parse_instruction(text: str) -> dict[str, Inst]:
             case _:
                 raise ValueError
         insts[name] = inst
+    # for name, inst in tuple(insts.items()):
+    #     match inst:
+    #         case Point():
+    #             pass
+    #         case RelInst() as inst:
+    #             if inst.origin not in insts:
+    #                 x, y = inst.offset
+    #                 insts[inst.origin] = RelInst(name, Point(-x, -y))
+    #         case MidInst() as inst:
+    #             if inst.start not in insts:
+    #                 insts[inst.start] = ProjectInst(inst.stop, name)
+    #             if inst.stop not in insts:
+    #                 insts[inst.stop] = ProjectInst(inst.start, name)
+    #         case ProjectInst() as inst:
+    #             raise AssertionError
     return insts
 
 
@@ -65,16 +88,18 @@ def resolve(insts: dict[str, Inst], name: str) -> Point:
     match insts[name]:
         case Point() as loc:
             return loc
-        case RelInst() as pos:
-            x0, y0 = resolve(insts, pos.origin)
-            x1, y1 = pos.offset
+        case RelInst() as inst:
+            x0, y0 = resolve(insts, inst.origin)
+            x1, y1 = inst.offset
             insts[name] = loc = Point(x0 + x1, y0 + y1)
             return loc
-        case MidInst() as pos:
-            x1, y1 = resolve(insts, pos.start)
-            x2, y2 = resolve(insts, pos.stop)
+        case MidInst() as inst:
+            x1, y1 = resolve(insts, inst.start)
+            x2, y2 = resolve(insts, inst.stop)
             insts[name] = loc = Point((x1 + x2) // 2, (y1 + y2) // 2)
             return loc
+        case ProjectInst() as inst:
+            raise NotImplementedError
 
 
 def main() -> None:
@@ -82,6 +107,14 @@ def main() -> None:
     print("Part 1 Sample:", resolve(insts, "SHOVEL"))
     insts = parse_instruction(read_input(__file__))
     print("Part 1:", resolve(insts, "SHOVEL"))
+    while True:
+        name = input('Name: ').strip().upper()
+        print(name)
+        try:
+            print(name, insts[name])
+        except KeyError:
+            print('Invalid name')
+
 
 
 if __name__ == "__main__":
