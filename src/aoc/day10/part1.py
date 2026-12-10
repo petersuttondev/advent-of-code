@@ -1,12 +1,13 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
-from enum import Enum
+from enum import Enum, unique
 from functools import reduce
+from math import floor, log10
 from typing import Final, NamedTuple, TypeAlias, TypeIs, final, override
 
 from aoc._util import read_input
 
-SAMPLE_1: Final = """
+SAMPLE: Final = """
     ###################
     #@#...#@....#@....#
     #.#.#.#.###.#.#####
@@ -35,6 +36,14 @@ SAMPLE_1: Final = """
 """
 
 
+def color(text: str, color: int) -> str:
+    return f"\x1b[0;3{color}m{text}\x1b[0m"
+
+
+def if_none[T, U](value: T | None, default: U) -> T | U:
+    return default if value is None else value
+
+
 @final
 class Element[T](NamedTuple):
     value: T
@@ -57,21 +66,12 @@ def iter_elements[T](
         yield i, enumerate(row)
 
 
+@unique
 class TileKindName(Enum):
     PATH = "."
     CRYSTAL = "#"
     ROBOT = "@"
     SHELTERS = "S"
-
-
-P: Final = TileKindName.PATH
-C: Final = TileKindName.CRYSTAL
-R: Final = TileKindName.ROBOT
-S: Final = TileKindName.SHELTERS
-
-
-def color(text: str, color: int) -> str:
-    return f"\x1b[0;3{color}m{text}\x1b[0m"
 
 
 @final
@@ -108,8 +108,18 @@ class Crystal:
         return "█"
 
 
-def _get_accessible(tile: Tile | None) -> Accessible | None:
-    return tile.kind if tile is not None and is_accessible(tile.kind) else None
+@unique
+class Direction(Enum):
+    LEFT = "L"
+    RIGHT = "R"
+    UP = "U"
+    DOWN = "D"
+
+
+L: Final = Direction.LEFT
+R: Final = Direction.RIGHT
+U: Final = Direction.UP
+D: Final = Direction.DOWN
 
 
 class _AccessibleMixin(ABC):
@@ -131,27 +141,31 @@ class _AccessibleMixin(ABC):
 
     @property
     def left(self) -> Accessible | None:
-        return _get_accessible(self.tile.left)
+        return self.get_neigh(L)
 
     @property
     def right(self) -> Accessible | None:
-        return _get_accessible(self.tile.right)
+        return self.get_neigh(R)
 
     @property
     def up(self) -> Accessible | None:
-        return _get_accessible(self.tile.up)
+        return self.get_neigh(U)
 
     @property
     def down(self) -> Accessible | None:
-        return _get_accessible(self.tile.down)
+        return self.get_neigh(D)
 
     @property
-    def neighs(self) -> Iterable[Accessible]:
-        return (
-            accessible
-            for accessible in (self.left, self.right, self.up, self.down)
-            if accessible is not None
-        )
+    def neighs(self) -> Iterable[tuple[Direction, Accessible]]:
+        for direction, tile in self.tile.neighs:
+            if is_accessible(tile.kind):
+                yield direction, tile.kind
+
+    def get_neigh(self, direction: Direction) -> Accessible | None:
+        if (
+            tile := self.tile.get_neigh(direction)
+        ) is not None and is_accessible(tile.kind):
+            return tile.kind
 
 
 @final
@@ -230,6 +244,23 @@ class Tile:
         if self.y < self.region.height - 1:
             return self.region[self.x, self.y + 1]
 
+    @property
+    def neighs(self) -> Iterator[tuple[Direction, Tile]]:
+        for direction in Direction:
+            if (neigh := self.get_neigh(direction)) is not None:
+                yield direction, neigh
+
+    def get_neigh(self, direction: Direction) -> Tile | None:
+        match direction:
+            case Direction.LEFT:
+                return self.left
+            case Direction.RIGHT:
+                return self.right
+            case Direction.UP:
+                return self.up
+            case Direction.DOWN:
+                return self.down
+
 
 @final
 class Region:
@@ -275,7 +306,12 @@ class Region:
                 ),
                 "".join(("   ", *(str(j % 10) for j in range(self.width)))),
                 *(
-                    "".join((f" {i} ", *map(str, row)))
+                    "".join(
+                        (
+                            f" {i:{floor(log10(self.height)) + 1}} ",
+                            *map(str, row),
+                        )
+                    )
                     for i, row in enumerate(self.grid)
                 ),
                 "y/i",
@@ -339,7 +375,7 @@ def find_distance_to_nearest_shelter(robot: Robot) -> int:
         loc = queue.pop(0)
         if is_shelter(loc):
             return distances[loc]
-        for neigh in loc.neighs:
+        for _, neigh in loc.neighs:
             if neigh not in distances:
                 distances[neigh] = distances[loc] + 1
                 queue.append(neigh)
@@ -361,9 +397,10 @@ def part_1(ctx: Context) -> int:
         1,
     )
 
+
 def main() -> None:
-    ctx = parse(SAMPLE_1)
-    print(part_1(ctx))
+    sample = parse(SAMPLE)
+    print(part_1(sample))
     ctx = parse(read_input(__file__))
     print(part_1(ctx))
 
