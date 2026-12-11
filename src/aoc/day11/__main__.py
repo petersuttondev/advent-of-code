@@ -156,79 +156,11 @@ def part_1(insts: Iterable[Inst]) -> int:
     return reduce(lambda acc, inst: inst.eval(acc), insts, ITEM_NUMBER)
 
 
-@final
-class Bounds(NamedTuple):
-    gt: int
-    lt: int
-
-    @property
-    def empty(self) -> bool:
-        return self.gt >= self.lt
-
-
-EMPTY = Bounds(0, 0)
-
-h = m = 1
-
-
-def uneval(
-    insts: Sequence[Inst],
-    index: int,
-    result: Bounds,
-    cache: dict[tuple[int, Bounds], set[Bounds]],
-) -> set[Bounds]:
-    global h, m
-    if (bounds_set := cache.get((index, result))) is not None:
-        h += 1
-        print(f"\r{h}/{m}", end=" ", flush=True)
-        return bounds_set
-    else:
-        m += 1
-    if result.empty:
-        cache[(index, result)] = bounds_set = set[Bounds]()
-        return bounds_set
-    if index == -1:
-        cache[(index, result)] = bounds_set = {result}
-        return bounds_set
-    op, cond = insts[index]
-    input_gt, input_lt = map(op.uneval, result)
-    if isinstance(op, Sub):
-        input_lt, input_gt = input_gt, input_lt
-    match cond:
-        case AlwaysType():
-            execute = Bounds(input_gt, input_lt)
-            skip = EMPTY
-        case LessThan(lt):
-            execute = Bounds(input_gt, min(input_lt, lt))
-            skip = Bounds(max(result.gt, lt - 1), result.lt)
-        case GreaterThan(gt):
-            execute = Bounds(max(input_gt, gt), input_lt)
-            skip = Bounds(result.gt, min(result.lt, gt + 1))
-    prev_index = index - 1
-    cache[(index, result)] = bounds_set = uneval(
-        insts, prev_index, execute, cache
-    ) | uneval(insts, prev_index, skip, cache)
-    return bounds_set
-
-
-def part_2(insts: Sequence[Inst]) -> int:
-    bounds_set = uneval(
-        insts,
-        len(insts) - 1,
-        Bounds(ITEM_NUMBER - 1, ITEM_NUMBER + 1),
-        {},
-    )
-
-    return len({i for gt, lt in bounds_set for i in range(gt + 1, lt)})
-
-
 def main() -> None:
     sample_insts = parse(SAMPLE)
     input_insts = parse(read_input(__file__))
     print("Part 1 Sample:", part_1(sample_insts))
     print("Part 1:", part_1(input_insts))
-    print("Part 2 Sample:", part_2(sample_insts))
-    print("Part 2:", part_2(input_insts))
 
 
 if __name__ == "__main__":
